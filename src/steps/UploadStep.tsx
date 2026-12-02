@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useProject } from '../store'
 import { ImportError, analyzeImage, loadCharacterFile, rasterizeAiPage, removeBackground, type Loaded, type LoadedPdf } from '../lib/image'
 import { uid } from '../lib/util'
@@ -30,6 +30,33 @@ export function UploadStep() {
       setErr(e instanceof ImportError ? e.message : '파일을 불러오지 못했어요. 다른 파일을 골라 주세요.')
     } finally { setBusy(false) }
   }
+
+  // 복사한 그림을 Ctrl+V / ⌘V로 붙여 넣기 (이미지 파일, 이미지 데이터, SVG 코드)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !(t as HTMLInputElement).type?.match(/file/)) return
+      const dt = e.clipboardData
+      if (!dt) return
+      const item = Array.from(dt.items).find((i) => i.kind === 'file' && /^image\//.test(i.type))
+      const file = item?.getAsFile()
+      if (file) {
+        e.preventDefault()
+        const ext = file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/svg+xml' ? 'svg' : 'png'
+        onFile(new File([file], file.name && file.name !== 'image.png' ? file.name : `붙여넣은 그림.${ext}`, { type: file.type }))
+        return
+      }
+      const text = dt.getData('text/plain')
+      if (/<svg[\s>]/i.test(text)) {
+        e.preventDefault()
+        onFile(new File([text], '붙여넣은 그림.svg', { type: 'image/svg+xml' }))
+        return
+      }
+      if (dt.types.length) setErr('붙여 넣은 내용에 그림이 없어요. 그림을 "이미지 복사"로 복사한 뒤 다시 붙여 넣어 주세요.')
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  })
 
   const remask = async (t: number, g = gap) => { setTol(t); setGap(g); if (loaded) setMasked(await removeBackground(loaded.dataUrl, t, g)) }
 
@@ -68,6 +95,7 @@ export function UploadStep() {
       >
         <input type="file" accept=".png,.jpg,.jpeg,.svg,.ai,image/png,image/jpeg,image/svg+xml" onChange={(e) => onFile(e.target.files?.[0])} hidden />
         <strong>파일을 끌어다 놓거나 눌러서 고르기</strong>
+        <span>또는 복사한 그림을 <kbd>Ctrl</kbd>+<kbd>V</kbd> (Mac은 <kbd>⌘</kbd>+<kbd>V</kbd>)로 붙여 넣기</span>
         <span>PNG · JPG · SVG · AI(PDF 호환) · 25 MB 이하</span>
       </label>
       {busy && <p className="hint">처리 중…</p>}
