@@ -83,12 +83,16 @@ export function composeCharacter(p: Project, assetId?: string | null, withPoint 
   ctx.drawImage(img, 0, 0)
   const pt = p.point
   const fctx = full.getContext('2d')!
-  if (withPoint && pt && pt.selectedId !== 'none' && id === baseId) {
+  // 자동 생성 시점(원본 변형)에도 포인트를 같은 자리에 얹는다. 뒷모습은 좌우가 뒤집힌다.
+  const derived = asset.derivedFrom === baseId
+  const mirror = derived && asset.label.startsWith('뒷모습')
+  if (withPoint && pt && pt.selectedId !== 'none' && (id === baseId || derived)) {
     const clip = canvasOf(W, H)
     const cc = clip.getContext('2d')!
-    for (const s of pt.stamps.filter((s) => CLIPPED.has(s.kind))) drawStamp(cc, s, W, H)
+    const mir = <T extends { x: number; rot: number }>(s: T): T => (mirror ? { ...s, x: 1 - s.x, rot: -s.rot } : s)
+    for (const s of pt.stamps.filter((s) => CLIPPED.has(s.kind))) drawStamp(cc, mir(s), W, H)
     const brush = cached(pt.brushDataUrl)
-    if (brush) cc.drawImage(brush, 0, 0, W, H)
+    if (brush) { cc.save(); if (mirror) { cc.translate(W, 0); cc.scale(-1, 1) } cc.drawImage(brush, 0, 0, W, H); cc.restore() }
     cc.globalCompositeOperation = 'destination-in'
     cc.drawImage(img, 0, 0)
     ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(clip, 0, 0); ctx.restore()
@@ -96,7 +100,7 @@ export function composeCharacter(p: Project, assetId?: string | null, withPoint 
     ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(img, 0, 0); ctx.restore()
     fctx.drawImage(c, pad, pad)
     fctx.save(); fctx.translate(pad, pad)
-    for (const s of pt.stamps.filter((s) => !CLIPPED.has(s.kind))) drawStamp(fctx, s, W, H)
+    for (const s of pt.stamps.filter((s) => !CLIPPED.has(s.kind))) drawStamp(fctx, mir(s), W, H)
     fctx.restore()
     const layer = p.assets.find((a) => a.id === pt.importedLayerId)
     const li = cached(layer?.dataUrl)
@@ -360,7 +364,8 @@ export async function canvasToPng(c: HTMLCanvasElement): Promise<Uint8Array> {
 export function needsManual(p: Project, cut: Cut): string[] {
   const out: string[] = []
   if (poseOf(cut.pose).manual && !cut.scene.replaceAssetId) out.push(`'${cut.pose}' 자세는 원본으로 만들 수 없어요 (수동 제작 필요)`)
-  if (cut.view !== '정면' && !p.analysis?.views[cut.view] && !cut.scene.replaceAssetId) out.push(`${cut.view} 시점 그림이 없어요 (보완 필요)`)
+  const va = p.assets.find((a) => a.id === p.analysis?.views[cut.view])
+  if (cut.view !== '정면' && !va && !cut.scene.replaceAssetId) out.push(`${cut.view} 시점 그림이 없어요 (보완 필요)`)
   if (cut.composition === '소품 중심' && !cut.scene.overlayAssetId) out.push('소품 레이어가 없어요 (소품 그림 가져오기)')
   return out
 }

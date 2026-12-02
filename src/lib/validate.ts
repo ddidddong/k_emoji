@@ -80,7 +80,7 @@ export async function validateProject(p: Project): Promise<ValidationResult> {
     if (!cut.approved || cut.approvedHash !== f.hash) issues.push({ code: 'review', severity: 'error', slot, message: '창작자 검토(승인)가 필요해요.' })
   }
   const prov = p.assets.filter((a) => isUsed(p, a.id))
-  for (const a of prov) if (a.provenance !== 'own') issues.push({ code: 'provenance', severity: 'error', message: `"${a.label}"의 제작 출처가 ${a.provenance === 'genai' ? '생성형 AI 사용' : '확인 필요'}예요. 제안 ZIP이 잠겨요.` })
+  for (const a of prov) if (!a.derivedFrom && a.provenance !== 'own') issues.push({ code: 'provenance', severity: 'error', message: `"${a.label}"의 제작 출처가 ${a.provenance === 'genai' ? '생성형 AI 사용' : '확인 필요'}예요. 제안 ZIP이 잠겨요.` })
   const ok = !issues.some((i) => i.severity === 'error')
   return { files, issues, ok, captionOn: on, captionOff: off, at: Date.now() }
 }

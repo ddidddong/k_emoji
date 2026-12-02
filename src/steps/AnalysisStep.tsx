@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useProject } from '../store'
 import type { Analysis, Pt, ViewKey } from '../types'
-import { loadCharacterFile, rasterizeAiPage } from '../lib/image'
+import { deriveView, loadCharacterFile, rasterizeAiPage } from '../lib/image'
 import { uid } from '../lib/util'
 import { emptyPoint } from '../lib/concept'
 import { StepFooter } from '../ui/common'
@@ -27,7 +27,32 @@ export function AnalysisStep() {
     } catch (e) { setErr((e as Error).message) }
   }
 
-  const confirm = () => update((x) => ({ ...x, analysis: { ...x.analysis!, confirmed: true }, point: x.point ?? emptyPoint(x.analysis!), step: 'point' }))
+  const [busy, setBusy] = useState(false)
+  /** 사용자가 비워 둔 항목(종, 시점 그림)은 앱이 채운다 */
+  const confirm = async () => {
+    setBusy(true)
+    try {
+      const species = a.species.trim() || '말랑이'
+      const made: { view: ViewKey; dataUrl: string }[] = []
+      for (const v of VIEWS) {
+        const cur = p.assets.find((x) => x.id === a.views[v])
+        if (v === '정면' || (cur && !cur.derivedFrom)) continue
+        made.push({ view: v, dataUrl: await deriveView(base!.dataUrl, v, a.palette[0] ?? '#ffffff', a.outlineWidth) })
+      }
+      update((x) => {
+        const keep = x.assets.filter((k) => !(k.derivedFrom && made.some((m) => x.analysis!.views[m.view] === k.id)))
+        const views = { ...x.analysis!.views }
+        const added = made.map((m) => {
+          const id = uid('asset')
+          views[m.view] = id
+          return { id, label: `${m.view} 시점 (자동 생성)`, sourceFormat: 'derived', dataUrl: m.dataUrl, width: base!.width, height: base!.height, provenance: base!.provenance, derivedFrom: base!.id }
+        })
+        const an = { ...x.analysis!, species, views, confirmed: true }
+        return { ...x, assets: [...keep, ...added], analysis: an, point: x.point ?? emptyPoint(an), step: 'point' }
+      })
+    } finally { setBusy(false) }
+  }
+  const resetView = (v: ViewKey) => update((x) => ({ ...x, analysis: { ...x.analysis!, views: { ...x.analysis!.views, [v]: undefined } } }))
 
   return (
     <div className="step analysis">
@@ -39,7 +64,7 @@ export function AnalysisStep() {
           <p className="hint">분홍 점을 끌어 머리·어깨·손·발 위치를 맞춰 주세요. 이 뼈대로 컷마다 자세 가이드를 그려요.</p>
         </div>
         <div className="form">
-          <label className="field"><span>무엇인가요? (종·사물)</span><input placeholder="예: 토끼, 곰, 꽃" value={a.species} onChange={(e) => set({ species: e.target.value })} /></label>
+          <label className="field"><span>무엇인가요? (종·사물)</span><input placeholder="예: 토끼, 곰, 꽃 (비우면 '말랑이'로 자동)" value={a.species} onChange={(e) => set({ species: e.target.value })} /></label>
           <div className="field"><span>주요 색상</span>
             <div className="row">{a.palette.map((c, i) => <input key={i} type="color" value={c} aria-label={`색상 ${i + 1}`} onChange={(e) => set({ palette: a.palette.map((x, j) => (j === i ? e.target.value : x)) })} />)}</div>
           </div>
@@ -64,15 +89,16 @@ export function AnalysisStep() {
               <input type="range" min={1} max={4} value={a.intensity} onChange={(e) => set({ intensity: +e.target.value })} />
             </label>
           </div>
-          <div className="field"><span>시점 턴어라운드 (없는 시점은 비워 두면 그 시점 컷이 "보완 필요"로 표시돼요)</span>
+          <div className="field"><span>시점 턴어라운드 (선택). 비워 두면 확정할 때 원본을 변형해 자동으로 만들어요. 직접 그린 그림을 올리면 그걸 써요.</span>
             <div className="views">
               {VIEWS.map((v) => {
                 const id = a.views[v]
                 const asset = p.assets.find((x) => x.id === id)
                 return (
                   <label key={v} className="view-slot">
-                    {asset ? <img src={asset.dataUrl} alt={v} /> : <span className="empty">+</span>}
-                    <small>{v}</small>
+                    {asset ? <img src={asset.dataUrl} alt={v} /> : <span className="empty">{v === '정면' ? '+' : '자동'}</span>}
+                    <small>{v}{asset?.derivedFrom ? ' · 자동' : ''}</small>
+                    {asset?.derivedFrom && <button className="plain link small" onClick={(e) => { e.preventDefault(); resetView(v) }}>다시 만들기</button>}
                     {v !== '정면' && <input type="file" hidden accept=".png,.jpg,.jpeg,.svg,.ai" onChange={(e) => addView(v, e.target.files?.[0])} />}
                   </label>
                 )
@@ -83,8 +109,8 @@ export function AnalysisStep() {
         </div>
       </div>
       <StepFooter>
-        <button className="primary" disabled={!a.species.trim()} onClick={confirm}>외형 분석 확정</button>
-        {!a.species.trim() && <span className="hint">종(예: 토끼)을 적어 주세요. 포인트 컨셉 이름에 쓰여요.</span>}
+        <span className="hint">비워 둔 종·시점은 확정할 때 자동으로 채워요.</span>
+        <button className="primary" disabled={busy} onClick={confirm}>{busy ? '시점 만드는 중…' : '외형 분석 확정'}</button>
       </StepFooter>
     </div>
   )
