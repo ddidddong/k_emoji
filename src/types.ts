@@ -15,6 +15,7 @@ export interface Asset {
   width: number
   height: number
   provenance: Provenance
+  derivedFrom?: string
 }
 
 export interface Analysis {

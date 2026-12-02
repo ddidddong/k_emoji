@@ -42,7 +42,7 @@ export function ReviewStep({ goSlot }: { goSlot: (n: number) => void }) {
 
   const errors = res?.issues.filter((x) => x.severity === 'error') ?? []
   const warns = res?.issues.filter((x) => x.severity === 'warn') ?? []
-  const used = p.assets.filter((a) => isUsed(p, a.id))
+  const used = p.assets.filter((a) => isUsed(p, a.id) && !a.derivedFrom)
   const locked = used.some((a) => a.provenance !== 'own')
   const approved = p.cuts.filter((c, j) => c.approved && res && c.approvedHash === res.files[j]?.hash).length
 

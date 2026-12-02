@@ -331,3 +331,46 @@ export async function analyzeImage(dataUrl: string): Promise<Omit<Analysis, 'spe
     skeleton,
   }
 }
+
+// ---------- 시점 자동 생성 (생성형 아님: 원본을 기하 변형·채색만) ----------
+import type { ViewKey } from '../types'
+
+export async function deriveView(dataUrl: string, view: ViewKey, bodyColor: string, outlineWidth: number): Promise<string> {
+  const img = await loadImg(dataUrl)
+  const W = img.naturalWidth, H = img.naturalHeight
+  const c = canvasOf(W, H)
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  if (view === '뒷모습') {
+    ctx.drawImage(img, 0, 0)
+    const id = ctx.getImageData(0, 0, W, H)
+    const d = id.data
+    const k = Math.max(2, Math.round(outlineWidth * 1.6) || Math.round(Math.max(W, H) / 60))
+    // 알파 마스크를 k px 깎아 내부를 몸 색으로 채우고, 바깥 띠(외곽선)만 원본으로 남긴다 → 얼굴이 사라진 뒷모습
+    const inside = new Uint8Array(W * H)
+    for (let p = 0; p < W * H; p++) inside[p] = d[p * 4 + 3] > 128 ? 1 : 0
+    let cur = inside
+    for (let it = 0; it < k; it++) {
+      const nx = new Uint8Array(W * H)
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const p = y * W + x
+        nx[p] = cur[p] && cur[p - 1] && cur[p + 1] && cur[p - W] && cur[p + W] ? 1 : 0
+      }
+      cur = nx
+    }
+    const r = parseInt(bodyColor.slice(1, 3), 16), g = parseInt(bodyColor.slice(3, 5), 16), b = parseInt(bodyColor.slice(5, 7), 16)
+    for (let p = 0; p < W * H; p++) if (cur[p]) { d[p * 4] = r; d[p * 4 + 1] = g; d[p * 4 + 2] = b; d[p * 4 + 3] = 255 }
+    ctx.putImageData(id, 0, 0)
+    const f = canvasOf(W, H)
+    const fc = f.getContext('2d')!
+    fc.translate(W, 0); fc.scale(-1, 1); fc.drawImage(c, 0, 0)
+    return f.toDataURL('image/png')
+  }
+  ctx.save()
+  ctx.imageSmoothingQuality = 'high'
+  if (view === '3/4') { ctx.translate(W / 2, 0); ctx.transform(0.86, 0, -0.06, 1, 0, 0); ctx.drawImage(img, -W / 2 + W * 0.03, 0) }
+  else if (view === '측면') { ctx.translate(W / 2, 0); ctx.scale(0.7, 1); ctx.drawImage(img, -W / 2, 0) }
+  else if (view === '위에서 본 정면') { ctx.translate(0, H); ctx.scale(1, 0.86); ctx.drawImage(img, 0, -H) }
+  else ctx.drawImage(img, 0, 0)
+  ctx.restore()
+  return trimCanvas(c).toDataURL('image/png')
+}
