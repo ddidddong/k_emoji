@@ -102,7 +102,10 @@ export interface Variant {
   pose: string
   composition: CompositionKey
   pattern: string
+  look?: Look
 }
+
+export interface Look { face?: string; blush?: boolean; arms?: string; prop?: string; bg?: string }
 
 export interface SheetCell {
   emotion: EmotionKey
@@ -133,6 +136,11 @@ export interface Scene {
   overlayAssetId: string | null
   overlay: { x: number; y: number; scale: number; rot: number }
   panelColor: string | null
+  face?: string
+  blush?: boolean
+  arms?: string
+  prop?: string
+  bg?: string
 }
 
 export interface Cut {

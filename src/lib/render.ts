@@ -3,6 +3,7 @@ import { STILL_CANVAS } from '../rules'
 import { captionShown, poseOf } from './scenario'
 import { canvasOf, loadImg } from './image'
 import { setPngDpi } from './png'
+import { BEHIND_PROPS, drawArms, drawBackground, drawBlush, drawExpression, drawProp, faceInfo } from './variation'
 
 const imgCache = new Map<string, HTMLImageElement>()
 export async function imageFor(src: string): Promise<HTMLImageElement> {
@@ -68,7 +69,7 @@ export function drawStamp(ctx: CanvasRenderingContext2D, s: Stamp | Omit<Stamp, 
 const CLIPPED = new Set(['spot', 'dot', 'cheeks', 'heart', 'star'])
 
 /** 원본 + 포인트 컨셉(공통 레이어)을 합친 캐릭터 이미지 */
-export function composeCharacter(p: Project, assetId?: string | null, withPoint = true): HTMLCanvasElement | null {
+export function composeCharacter(p: Project, assetId?: string | null, withPoint = true, faceless = false): HTMLCanvasElement | null {
   const baseId = p.baseAssetId
   const id = assetId ?? baseId
   const asset = p.assets.find((a) => a.id === id)
@@ -80,7 +81,7 @@ export function composeCharacter(p: Project, assetId?: string | null, withPoint 
   const full = canvasOf(W + pad * 2, H + pad * 2)
   const c = canvasOf(W, H)
   const ctx = c.getContext('2d')!
-  ctx.drawImage(img, 0, 0)
+  ctx.drawImage(faceless ? faceInfo(asset.dataUrl, img).erased : img, 0, 0)
   const pt = p.point
   const fctx = full.getContext('2d')!
   // 자동 생성 시점(원본 변형)에도 포인트를 같은 자리에 얹는다. 뒷모습은 좌우가 뒤집힌다.
@@ -256,6 +257,30 @@ export function renderCut(p: Project, cut: Cut, opts: RenderOpts, size = STILL_C
   const assetId = sc.replaceAssetId ?? viewAsset ?? p.baseAssetId
   let ch = composeCharacter(p, assetId)
   if (!ch) return c
+  // 베리에이션: 표정 교체·볼터치·팔·소품 (직접 그린 교체 그림에는 적용하지 않음)
+  const srcAsset = p.assets.find((a) => a.id === assetId)
+  const srcImg = cached(srcAsset?.dataUrl)
+  const wantFace = !!sc.face && sc.face !== 'keep' && !sc.replaceAssetId
+  const arms = sc.arms && sc.arms !== 'none' ? sc.arms : ''
+  const prop = sc.prop && sc.prop !== 'none' ? sc.prop : ''
+  if (srcAsset && srcImg && !sc.replaceAssetId && (wantFace || arms || prop || sc.blush)) {
+    const fi = faceInfo(srcAsset.dataUrl, srcImg)
+    const base = (wantFace && fi.found ? composeCharacter(p, assetId, true, true) : ch)!
+    const pad = (base.width - fi.W) / 2
+    const t = canvasOf(base.width, base.height)
+    const tc = t.getContext('2d')!
+    tc.translate(pad, pad)
+    if (prop && BEHIND_PROPS.has(prop)) drawProp(tc, prop, fi, arms)
+    tc.drawImage(base, -pad, -pad)
+    if (fi.found) {
+      if (sc.blush) drawBlush(tc, fi)
+      if (wantFace) drawExpression(tc, sc.face!, fi, cut.id.length + cut.intensity)
+    }
+    if (arms && arms !== 'cover') drawArms(tc, arms, fi)
+    if (prop && !BEHIND_PROPS.has(prop)) drawProp(tc, prop, fi, arms)
+    if (arms === 'cover') drawArms(tc, arms, fi)
+    ch = t
+  }
   if (sc.effects.includes('shade')) {
     const t = canvasOf(ch.width, ch.height)
     const tc = t.getContext('2d')!
@@ -265,6 +290,7 @@ export function renderCut(p: Project, cut: Cut, opts: RenderOpts, size = STILL_C
     tc.fillRect(0, 0, t.width, t.height * 0.62)
     ch = t
   }
+  if (sc.bg && sc.bg !== 'none') drawBackground(ctx, sc.bg, S)
   if (sc.panelColor) {
     ctx.fillStyle = sc.panelColor
     roundRect(ctx, 22, 22, S - 44, S - 44, 46); ctx.fill()
@@ -363,7 +389,8 @@ export async function canvasToPng(c: HTMLCanvasElement): Promise<Uint8Array> {
 
 export function needsManual(p: Project, cut: Cut): string[] {
   const out: string[] = []
-  if (poseOf(cut.pose).manual && !cut.scene.replaceAssetId) out.push(`'${cut.pose}' 자세는 원본으로 만들 수 없어요 (수동 제작 필요)`)
+  const POSE_OK: Record<string, string> = { 만세: 'up', '손 모으기': 'chest', '주먹 쥐기': 'chest', '벽 짚기': 'wave' }
+  if (poseOf(cut.pose).manual && !cut.scene.replaceAssetId && !(POSE_OK[cut.pose] && cut.scene.arms === POSE_OK[cut.pose])) out.push(`'${cut.pose}' 자세는 원본으로 만들 수 없어요 (수동 제작 필요)`)
   const va = p.assets.find((a) => a.id === p.analysis?.views[cut.view])
   if (cut.view !== '정면' && !va && !cut.scene.replaceAssetId) out.push(`${cut.view} 시점 그림이 없어요 (보완 필요)`)
   if (cut.composition === '소품 중심' && !cut.scene.overlayAssetId) out.push('소품 레이어가 없어요 (소품 그림 가져오기)')

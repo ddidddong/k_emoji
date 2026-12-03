@@ -9,6 +9,7 @@ import { uid } from '../lib/util'
 import { CaptionCounter, CutCanvas, StepFooter, TriToggle } from '../ui/common'
 import { ALL_EFFECTS, EFFECT_LABEL } from '../ui/labels'
 import { CompositionBar } from './StoryboardStep'
+import { ARMS, BGS, EXPRESSIONS, PROPS } from '../lib/variation'
 
 export function EditorStep({ slot, setSlot }: { slot: number; setSlot: (n: number) => void }) {
   const { p, update } = useProject()
@@ -85,6 +86,13 @@ export function EditorStep({ slot, setSlot }: { slot: number; setSlot: (n: numbe
           </div>
         </div>
         <aside className="panel">
+          <h3>베리에이션</h3>
+          <Pick label="표정" map={EXPRESSIONS} v={s.face ?? 'keep'} on={(v) => scene({ face: v })} />
+          <label className="chip"><input type="checkbox" checked={!!s.blush} onChange={(e) => scene({ blush: e.target.checked })} />볼터치</label>
+          <Pick label="팔·손" map={ARMS} v={s.arms ?? 'none'} on={(v) => scene({ arms: v })} />
+          <Pick label="소품" map={PROPS} v={s.prop ?? 'none'} on={(v) => scene({ prop: v })} />
+          <Pick label="배경" map={BGS} v={s.bg ?? 'none'} on={(v) => scene({ bg: v, panelColor: v !== 'none' ? null : s.panelColor })} />
+          <p className="hint">원본 얼굴을 몸 색으로 지우고 새 표정을 손그림 선으로 그려요. 얼굴을 못 찾으면 원본 표정을 그대로 써요.</p>
           <h3>캐릭터</h3>
           <Slider label="좌우" min={-0.6} max={0.6} step={0.01} v={s.x} on={(v) => scene({ x: v })} />
           <Slider label="위아래" min={-0.6} max={0.6} step={0.01} v={s.y} on={(v) => scene({ y: v })} />
@@ -133,6 +141,10 @@ export function EditorStep({ slot, setSlot }: { slot: number; setSlot: (n: numbe
       </StepFooter>
     </div>
   )
+}
+
+function Pick({ label, map, v, on }: { label: string; map: Record<string, string>; v: string; on: (v: string) => void }) {
+  return <label className="field inline-pick"><span>{label}</span><select value={v} onChange={(e) => on(e.target.value)}>{Object.entries(map).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
 }
 
 function Slider({ label, min, max, step, v, on }: { label: string; min: number; max: number; step: number; v: number; on: (v: number) => void }) {

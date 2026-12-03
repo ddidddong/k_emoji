@@ -8,6 +8,7 @@ import { captionIssues } from '../lib/validate'
 import { CaptionCounter, CutCanvas, StepFooter, TriToggle } from '../ui/common'
 import { ALL_EFFECTS, EFFECT_LABEL } from '../ui/labels'
 import { RULESET } from '../rules'
+import { EXPRESSIONS, PROPS } from '../lib/variation'
 
 const VIEWS: ViewKey[] = ['정면', '위에서 본 정면', '3/4', '측면', '뒷모습']
 
@@ -55,6 +56,10 @@ export function StoryboardStep() {
                   <CutCanvas p={p} cut={c} size={150} />
                   <label className="field"><span>대화 상황</span><input value={c.chatIntent} onChange={(e) => setCut(c.id, (k) => ({ ...k, chatIntent: e.target.value }))} /></label>
                   <label className="field"><span>표정</span><input value={c.expression} onChange={(e) => setCut(c.id, (k) => ({ ...k, expression: e.target.value }))} /></label>
+                  <div className="grid2">
+                    <label className="field"><span>얼굴</span><select value={c.scene.face ?? 'keep'} onChange={(e) => setCut(c.id, (k) => ({ ...k, approved: false, scene: { ...k.scene, face: e.target.value } }))}>{Object.entries(EXPRESSIONS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+                    <label className="field"><span>소품</span><select value={c.scene.prop ?? 'none'} onChange={(e) => setCut(c.id, (k) => ({ ...k, approved: false, scene: { ...k.scene, prop: e.target.value, arms: e.target.value !== 'none' && !k.scene.arms ? 'hold' : k.scene.arms } }))}>{Object.entries(PROPS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+                  </div>
                   <div className="grid3">
                     <label className="field"><span>자세</span><select value={c.pose} onChange={(e) => setCut(c.id, (k) => replan(k, { pose: e.target.value }))}>{POSES.map((ps) => <option key={ps.name} value={ps.name}>{ps.name}{ps.manual ? ' (수동)' : ''}</option>)}</select></label>
                     <label className="field"><span>시점</span><select value={c.view} onChange={(e) => setCut(c.id, (k) => replan(k, { view: e.target.value as ViewKey }))}>{VIEWS.map((v) => <option key={v}>{v}</option>)}</select></label>

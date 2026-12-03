@@ -7,7 +7,7 @@ export function replan(cut: Cut, patch: Partial<Cut>): Cut {
   const base = sceneFor(next.pose, next.composition, next.view)
   return {
     ...next,
-    scene: { ...base, effects: next.effects, caption: cut.scene.caption, replaceAssetId: cut.scene.replaceAssetId, overlayAssetId: cut.scene.overlayAssetId, overlay: cut.scene.overlay },
+    scene: { ...base, face: cut.scene.face, blush: cut.scene.blush, arms: cut.scene.arms, prop: cut.scene.prop, bg: cut.scene.bg, effects: next.effects, caption: cut.scene.caption, replaceAssetId: cut.scene.replaceAssetId, overlayAssetId: cut.scene.overlayAssetId, overlay: cut.scene.overlay },
     approved: false,
   }
 }
