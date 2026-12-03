@@ -1,4 +1,4 @@
-import type { Analysis, CaptionStyle, CompositionKey, Cut, EffectKey, EmotionKey, EmotionSheet, LifeState, PointCandidate, Scene, SheetCell, Variant, ViewKey } from '../types'
+import type { Look, Analysis, CaptionStyle, CompositionKey, Cut, EffectKey, EmotionKey, EmotionSheet, LifeState, PointCandidate, Scene, SheetCell, Variant, ViewKey } from '../types'
 import { COMPOSITION_RULES, RULESET, TYPE_RULES } from '../rules'
 import { captionOk } from './caption'
 import { LEXICONS, isStateWord } from './lexicon'
@@ -114,6 +114,19 @@ const ACTION_POSE: Record<string, string> = {
   '엎어져 자는': '엎드리기', '뒹굴뒹굴': '누워 뒹굴기', '안아주는': '손 모으기', '꼬옥 안는': '손 모으기', '손하트 하는': '손 모으기',
 }
 
+/** 감정 × 강도 열별 기본 베리에이션 (표정·팔·소품·배경) */
+export const LOOKS: Record<EmotionKey, Look[]> = {
+  기쁨: [{ face: 'smile', blush: true }, { face: 'laugh', arms: 'up' }, { face: 'dot', blush: true, arms: 'hold', prop: 'flower' }, { face: 'tongue', bg: 'yellow' }],
+  슬픔: [{ face: 'sad' }, { face: 'cry' }, { face: 'cry', bg: 'night' }, { face: 'sad', prop: 'pillow' }],
+  화남: [{ face: 'smug' }, { face: 'angry', bg: 'dark' }, { face: 'angry', arms: 'chest' }, { face: 'shock' }],
+  즐거움: [{ face: 'laugh' }, { face: 'tongue' }, { face: 'wink', arms: 'wave' }, { face: 'laugh', bg: 'sky' }],
+  두려움: [{ face: 'xx' }, { face: 'surprised', arms: 'cheeks' }, { face: 'cry', arms: 'cover' }, { face: 'shock', bg: 'dark' }],
+  놀람: [{ face: 'surprised' }, { face: 'blank' }, { face: 'shock' }, { face: 'surprised', arms: 'up' }],
+  사랑: [{ face: 'smile', blush: true, arms: 'chest', prop: 'heart' }, { face: 'love' }, { face: 'kiss', blush: true, bg: 'pink' }, { face: 'wink', arms: 'hold', prop: 'flower' }],
+  졸림: [{ face: 'sleepy' }, { face: 'sleepy', prop: 'pillow' }, { face: 'sleepy', bg: 'night' }, { face: 'blank', arms: 'hold', prop: 'cup' }],
+}
+const POSE_ARMS: Record<string, string> = { 만세: 'up', '손 모으기': 'chest', '주먹 쥐기': 'chest', '벽 짚기': 'wave' }
+
 export interface GenCtx {
   a: Analysis
   life: LifeState
@@ -198,6 +211,7 @@ export function makeVariant(e: EmotionKey, col: number, seed: number, ctx: GenCt
     pose,
     composition,
     pattern: PATTERNS[composition],
+    look: { ...LOOKS[e][col], ...(POSE_ARMS[pose] && !LOOKS[e][col].arms ? { arms: POSE_ARMS[pose] } : {}) },
   }
 }
 
@@ -261,7 +275,7 @@ export function sceneFor(pose: string, comp: CompositionKey, view: ViewKey): Sce
     overlay: { x: 0.25, y: 0.2, scale: 0.4, rot: 0 }, panelColor: null,
   }
   switch (comp) {
-    case '클로즈업': s.scale *= 1.65; s.y += 0.32; break
+    case '클로즈업': s.scale *= 1.45; s.y += 0.1; break
     case '빼꼼': s.x += 0.36; s.rot += -14; s.scale *= 0.95; s.y += 0.05; break
     case '뒷모습': s.flip = !s.flip; break
     case '복제': s.scale *= 0.62; break
@@ -293,6 +307,8 @@ export function expandStoryboard(sheet: EmotionSheet, ctx: GenCtx): Cut[] {
       globalComps.push(comp)
       const scene = sceneFor(v.pose, comp, view)
       scene.effects = v.effects
+      Object.assign(scene, v.look ?? {})
+      if (scene.bg && scene.bg !== 'none') scene.panelColor = null
       cuts.push({
         id: uid('cut'),
         emotion: cell.emotion,
